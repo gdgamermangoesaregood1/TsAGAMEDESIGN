@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The Lost Manuscript</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main id="stage">
+      <canvas id="game" width="320" height="180" tabindex="0" aria-label="The Lost Manuscript"></canvas>
+
+      <div id="toolbar">
+        <button id="mute-btn" type="button">SOUND: ON</button>
+        <button id="fs-btn" type="button">FULLSCREEN</button>
+      </div>
+
+      <section id="start-overlay" aria-label="Start Game">
+        <div class="card">
+          <h1>THE LOST MANUSCRIPT</h1>
+          <p class="subtitle">A retro explorer platformer &amp; stealth escape</p>
+          <ul class="controls-list">
+            <li><strong>A / D</strong> or <strong>Arrows</strong> &mdash; Move</li>
+            <li><strong>Space / W</strong> &mdash; Jump (Double Jump)</li>
+            <li><strong>Shift</strong> &mdash; Sneak (Sprint in Subway)</li>
+            <li><strong>F</strong> &mdash; Flashlight &nbsp;|&nbsp; <strong>Mouse + Click</strong> &mdash; Aim &amp; Stun</li>
+            <li><strong>E</strong> &mdash; Interact / Hide &nbsp;|&nbsp; <strong>Enter</strong> &mdash; Skip Cutscene &nbsp;|&nbsp; <strong>R</strong> &mdash; Restart</li>
+          </ul>
+          <div class="actions">
+            <button id="play-fs-btn" class="primary" type="button">PLAY FULLSCREEN</button>
+            <button id="play-btn" type="button">PLAY WINDOWED</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
