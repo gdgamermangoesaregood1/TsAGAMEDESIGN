@@ -529,6 +529,156 @@ export class Game {
     ctx.globalCompositeOperation = "source-over";
   }
 
+  currentTutorial() {
+    if (this.scene || this.completed || this.flashlight_prompt || this.message_time) {
+      return null;
+    }
+    if ((this.level_index === 1 || this.level_index === 2 || this.level_index === 5) && !this.flashlight) {
+      return null;
+    }
+    const x = this.player.rect.x;
+    if (this.level_index === 0) {
+      if (x < 85) {
+        return [
+          "TUTORIAL: MOVE WITH A / D OR ARROW KEYS",
+          "PRESS SPACE OR W TO JUMP OVER SPIKES",
+        ];
+      }
+      if (x < 235) {
+        return [
+          "TUTORIAL: DOUBLE JUMP - PRESS SPACE TWICE",
+          "HOLD D + TAP SPACE AGAIN IN MID-AIR",
+        ];
+      }
+      if (x >= 315 && x < 485) {
+        return [
+          "TIP: JUMP BEFORE WALKING OFF A LEDGE",
+          "WALKING OFF ONLY LEAVES 1 AIR JUMP",
+        ];
+      }
+      if (x >= 1490) {
+        return [
+          "TUTORIAL: WALK TO THE MANHOLE & PRESS E",
+          "CLIMB DOWN INTO THE SEWERS",
+        ];
+      }
+    } else if (this.level_index === 1) {
+      if (x < 210) {
+        return [
+          "TUTORIAL: AIM YOUR MOUSE AT THE NEXT LEDGE",
+          "DOUBLE JUMP (SPACE x2) - AVOID WATER",
+        ];
+      }
+      if (x >= 1640) {
+        return [
+          "TUTORIAL: PRESS E AT THE ARCHIVE DOOR",
+          "JUMP OVER THE SPIKES ON THE LEDGE",
+        ];
+      }
+    } else if (this.level_index === 2) {
+      if (!this.has_manuscript) {
+        if (x < 155) {
+          return [
+            "TUTORIAL: HOLD SHIFT TO SNEAK PAST GHOSTS",
+            "GHOSTS SLEEP FOR 4s EVERY 10 SECONDS",
+          ];
+        }
+        if (x < 250) {
+          return [
+            "TUTORIAL: PRESS E AT A CLOSET TO HIDE",
+            "GHOSTS CANNOT SEE YOU INSIDE CLOSETS",
+          ];
+        }
+        if (x < 450) {
+          return [
+            "TUTORIAL: CLICK WITH LIGHT ON TO STUN",
+            "AIM AT AN AWAKE GHOST (3 USES EACH)",
+          ];
+        }
+        if (x >= 920) {
+          return [
+            "TUTORIAL: PRESS E TO GRAB THE MANUSCRIPT",
+            "THEN RETURN LEFT TO THE EXIT DOOR",
+          ];
+        }
+      } else if (x >= 860) {
+        return [
+          "MANUSCRIPT FOUND! SNEAK BACK LEFT",
+          "USE CLOSETS (E) & STUN (CLICK) TO ESCAPE",
+        ];
+      }
+    } else if (this.level_index === 3) {
+      if (!this.lever_unlocked) {
+        if (x < 170) {
+          return [
+            "TUTORIAL: SNEAK RIGHT PAST THE GUARDS",
+            "FIND THE CONTROL DOOR NEXT TO THE LEVER",
+          ];
+        }
+        if (x >= 690 && x <= 820) {
+          return [
+            "TUTORIAL: PRESS E AT THE CONTROL DOOR",
+            "UNLOCK THE LEVER INSIDE THE SIDE ROOM",
+          ];
+        }
+      } else if (this.friend === null) {
+        if (x >= 690 && x <= 820) {
+          return [
+            "TUTORIAL: PRESS E AT THE LEVER",
+            "LOWERS THE CAGE - GET READY TO RUN!",
+          ];
+        }
+      } else {
+        if (x < 1100) {
+          return [
+            "TUTORIAL: RUN RIGHT OVER THE LAVA!",
+            "YOUR FRIEND FOLLOWS - CLICK TO STUN",
+          ];
+        }
+        if (x >= 1500) {
+          return [
+            "TUTORIAL: WAIT FOR YOUR FRIEND HERE",
+            "DROP INTO THE SUBWAY SHAFT TOGETHER",
+          ];
+        }
+      }
+    } else if (this.level_index === 4) {
+      if (x < 420) {
+        return [
+          "TUTORIAL: HOLD SHIFT + D TO SPRINT!",
+          "OUTRUN THE GHOSTS TO THE LAST TRAIN",
+        ];
+      }
+      if (x >= 1020) {
+        return [
+          "TUTORIAL: BOARD THE OPEN TRAIN DOORS!",
+          "KEEP YOUR FRIEND CLOSE BEHIND YOU",
+        ];
+      }
+    } else if (this.level_index === 5) {
+      if (!this.button_pressed) {
+        if (x < 210) {
+          return [
+            "TUTORIAL: SNEAK RIGHT TO THE RED BUTTON",
+            "SHIFT: SNEAK   E: CLOSET   CLICK: STUN",
+          ];
+        }
+        if (x >= 720) {
+          return [
+            "TUTORIAL: PRESS E OR CLICK THE BUTTON",
+            "ALARM SOUNDS - SPRINT BACK LEFT!",
+          ];
+        }
+      } else {
+        return [
+          "ALARM! RUN TO THE LEFT DOOR & PRESS E",
+          "CLICK WITH FLASHLIGHT TO STUN GHOSTS",
+        ];
+      }
+    }
+    return null;
+  }
+
   draw(canvas, ctx, mouse) {
     const cam = this.camera();
     ctx.imageSmoothingEnabled = false;
@@ -971,6 +1121,14 @@ export class Game {
       strokeRect(ctx, CREAM, 22, 53, 276, 36, 1);
       drawText(ctx, "IT'S TOO DARK DOWN HERE.", 34, 61, CREAM);
       drawText(ctx, "PRESS F TO TURN ON YOUR FLASHLIGHT.", 34, 74, CREAM);
+    } else {
+      const tutorial = this.currentTutorial();
+      if (tutorial !== null) {
+        fillRect(ctx, "rgba(13, 17, 27, 0.86)", 18, 35, 284, 28);
+        strokeRect(ctx, "rgba(236, 223, 174, 0.86)", 18, 35, 284, 28, 1);
+        drawText(ctx, tutorial[0], 160, 40, CREAM, "center");
+        drawText(ctx, tutorial[1], 160, 51, "rgb(175, 198, 188)", "center");
+      }
     }
 
     if (this.completed) {
