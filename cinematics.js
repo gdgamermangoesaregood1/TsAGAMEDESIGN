@@ -1,3 +1,5 @@
+export const RENDER_SCALE = 4;
+
 export const SCENE_LENGTHS = {
   intro: 600,
   manhole: 180,
@@ -86,34 +88,36 @@ export function drawEllipse(ctx, color, x, y, w, h, strokeWidth = 0) {
   }
 }
 
-export function drawText(ctx, text, x, y, color = CREAM, align = "left") {
-  ctx.font = 'bold 8px "Courier New", Courier, monospace';
+export function drawText(ctx, text, x, y, color = CREAM, align = "left", size = 8) {
+  ctx.font = `700 ${size}px "Consolas", "Courier New", monospace`;
   ctx.textBaseline = "top";
   ctx.textAlign = align;
+  ctx.fillStyle = "rgba(5, 8, 15, 0.88)";
+  ctx.fillText(text, x + 0.65, y + 0.65);
   ctx.fillStyle = color;
-  ctx.fillText(text, Math.round(x), Math.round(y));
+  ctx.fillText(text, x, y);
   ctx.textAlign = "left";
 }
 
 export function drawSkyGradient(ctx, top, bottom, height = 150) {
-  const steps = 15;
-  const bandH = Math.ceil(height / steps);
-  for (let i = 0; i < steps; i++) {
-    const t = i / Math.max(1, steps - 1);
-    const r = Math.round(top[0] + (bottom[0] - top[0]) * t);
-    const g = Math.round(top[1] + (bottom[1] - top[1]) * t);
-    const b = Math.round(top[2] + (bottom[2] - top[2]) * t);
-    fillRect(ctx, rgb(r, g, b), 0, i * bandH, 320, bandH);
-  }
+  const grad = ctx.createLinearGradient(0, 0, 0, height);
+  grad.addColorStop(0, rgb(top[0], top[1], top[2]));
+  grad.addColorStop(1, rgb(bottom[0], bottom[1], bottom[2]));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 320, height);
 }
 
 export function drawGlow(ctx, cx, cy, radius, color, alpha = 90) {
   if (radius <= 0 || alpha <= 0) return;
-  for (let step = 3; step >= 1; step--) {
-    const r = Math.round((radius * step) / 3);
-    const a = ((alpha * (1 - (step - 1) / 3) * 0.55) / 255);
-    drawCircle(ctx, rgb(color[0], color[1], color[2], a), cx, cy, r);
-  }
+  const maxA = (alpha / 255) * 0.85;
+  const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+  grad.addColorStop(0, rgb(color[0], color[1], color[2], maxA));
+  grad.addColorStop(0.45, rgb(color[0], color[1], color[2], maxA * 0.45));
+  grad.addColorStop(1, rgb(color[0], color[1], color[2], 0));
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 export function drawExplorerSprite(
@@ -292,6 +296,7 @@ export function drawCitySkyline(
 export function zoomCanvas(canvas, ctx, scratchCanvas, focus, factor, shake = [0, 0]) {
   if (factor <= 1.001 && shake[0] === 0 && shake[1] === 0) return;
   factor = Math.max(1, factor);
+  const scale = canvas.width / 320;
   const rw = Math.round(320 / factor);
   const rh = Math.round(180 / factor);
   let rx = Math.round(focus[0] + shake[0] - rw / 2);
@@ -300,12 +305,26 @@ export function zoomCanvas(canvas, ctx, scratchCanvas, focus, factor, shake = [0
   ry = Math.max(0, Math.min(180 - rh, ry));
 
   const sctx = scratchCanvas.getContext("2d");
-  sctx.imageSmoothingEnabled = false;
-  sctx.clearRect(0, 0, 320, 180);
-  sctx.drawImage(canvas, rx, ry, rw, rh, 0, 0, 320, 180);
-  ctx.imageSmoothingEnabled = false;
-  ctx.clearRect(0, 0, 320, 180);
+  sctx.setTransform(1, 0, 0, 1, 0, 0);
+  sctx.imageSmoothingEnabled = true;
+  sctx.clearRect(0, 0, scratchCanvas.width, scratchCanvas.height);
+  sctx.drawImage(
+    canvas,
+    rx * scale,
+    ry * scale,
+    rw * scale,
+    rh * scale,
+    0,
+    0,
+    scratchCanvas.width,
+    scratchCanvas.height,
+  );
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(scratchCanvas, 0, 0);
+  ctx.restore();
 }
 
 export function drawIntro(ctx, elapsed) {

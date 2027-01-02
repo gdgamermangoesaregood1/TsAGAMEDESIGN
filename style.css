@@ -28,8 +28,6 @@ body {
 #game {
   width: min(100vw, calc(100vh * 16 / 9));
   height: min(100vh, calc(100vw * 9 / 16));
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
   background: #0d111b;
   box-shadow: 0 0 40px rgba(0, 0, 0, 0.75);
   outline: none;

@@ -1,3 +1,4 @@
+import { RENDER_SCALE } from "./cinematics.js";
 import { FPS, Game, HEIGHT, WIDTH } from "./game.js";
 import { Soundtrack } from "./music.js";
 
@@ -59,9 +60,9 @@ function trackSecretCode(code) {
   }
 }
 
-canvas.width = WIDTH;
-canvas.height = HEIGHT;
-ctx.imageSmoothingEnabled = false;
+canvas.width = WIDTH * RENDER_SCALE;
+canvas.height = HEIGHT * RENDER_SCALE;
+ctx.imageSmoothingEnabled = true;
 
 const game = new Game();
 const soundtrack = new Soundtrack();

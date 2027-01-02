@@ -1,5 +1,6 @@
 import {
   CREAM,
+  RENDER_SCALE,
   SCENE_LENGTHS,
   drawCircle,
   drawCitySkyline,
@@ -8,6 +9,7 @@ import {
   drawFriend,
   drawGlow,
   drawLine,
+  drawManuscript,
   drawSkyGradient,
   drawSpirit,
   drawStoryOverlay,
@@ -79,9 +81,10 @@ export class Game {
 
     this.lightCanvas = makeOffscreen(WIDTH, HEIGHT);
     this.beamCanvas = makeOffscreen(WIDTH, HEIGHT);
-    this.scratchCanvas = makeOffscreen(WIDTH, HEIGHT);
+    this.scratchCanvas = makeOffscreen(WIDTH * RENDER_SCALE, HEIGHT * RENDER_SCALE);
     this.beamGradient = buildRadialCanvas(BEAM_RANGE, 255);
     this.glowGradient = buildRadialCanvas(GLOW_RADIUS, 215);
+    this.prev_player_x = 0;
 
     this.loadLevel(0);
     this.startScene("intro");
@@ -508,16 +511,31 @@ export class Game {
   drawExplorer(ctx) {
     const x = this.player.rect.x - this.camera();
     const y = this.player.rect.y;
-    const stride = Math.floor(this.frame / 8) % 2;
-    fillRect(ctx, "rgb(79, 63, 48)", x - 2, y + 8, 4, 9);
-    fillRect(ctx, "rgb(182, 145, 79)", x + 1, y + 8, 8, 8);
-    fillRect(ctx, "rgb(224, 178, 127)", x + 2, y + 3, 7, 5);
-    fillRect(ctx, "rgb(100, 81, 49)", x, y + 1, 10, 3);
-    fillRect(ctx, "rgb(149, 123, 70)", x + 2, y, 6, 2);
-    fillRect(ctx, CREAM, x + (this.player.facing > 0 ? 8 : 0), y + 2, 2, 2);
-    fillRect(ctx, "rgb(53, 66, 73)", x + 1, y + 16, 3, 4 - stride);
-    fillRect(ctx, "rgb(53, 66, 73)", x + 6, y + 16, 3, 3 + stride);
-    fillRect(ctx, "rgb(183, 191, 180)", x + (this.player.facing > 0 ? 9 : -2), y + 10, 3, 3);
+    const moving = this.player.rect.x !== this.prev_player_x && this.player.on_ground;
+    this.prev_player_x = this.player.rect.x;
+    // Subtle ground contact shadow
+    if (this.player.on_ground) {
+      drawEllipse(ctx, "rgba(0, 0, 0, 0.35)", x, y + 19, 10, 3);
+    }
+    drawExplorerSprite(
+      ctx,
+      x,
+      y,
+      this.player.facing,
+      this.frame,
+      moving,
+      false,
+      this.flashlight,
+    );
+  }
+
+  drawInteractBadge(ctx, cx, topY, label = "E") {
+    const bob = Math.sin(this.frame * 0.14) * 1.5;
+    const y = topY - 12 + bob;
+    const w = Math.max(11, label.length * 5 + 6);
+    fillRect(ctx, "rgba(10, 14, 24, 0.9)", cx - w / 2, y, w, 10);
+    strokeRect(ctx, CREAM, cx - w / 2, y, w, 10, 0.75);
+    drawText(ctx, label, cx, y + 1.5, CREAM, "center", 7);
   }
 
   drawDarkness(ctx, mouse) {
@@ -589,7 +607,7 @@ export class Game {
     lctx.globalCompositeOperation = "source-over";
 
     ctx.globalCompositeOperation = "multiply";
-    ctx.drawImage(this.lightCanvas, 0, 0);
+    ctx.drawImage(this.lightCanvas, 0, 0, WIDTH, HEIGHT);
     ctx.globalCompositeOperation = "source-over";
   }
 
@@ -745,52 +763,106 @@ export class Game {
 
   draw(canvas, ctx, mouse) {
     const cam = this.camera();
-    ctx.imageSmoothingEnabled = false;
+    const scale = canvas.width / WIDTH;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.imageSmoothingEnabled = true;
 
     if (this.level_index === 0) {
-      fillRect(ctx, "rgb(22, 28, 42)", 0, 0, WIDTH, HEIGHT);
-      drawSkyGradient(ctx, [19, 25, 42], [43, 51, 70], 150);
-      for (let i = 0; i < 16; i++) {
+      drawSkyGradient(ctx, [15, 20, 36], [42, 50, 72], HEIGHT);
+      for (let i = 0; i < 28; i++) {
         const sx = ((i * 59 + 19) % 314) + 3;
-        const sy = 34 + ((i * 23 + 5) % 44);
-        fillRect(ctx, "rgb(186, 194, 214)", sx, sy, 1, 1);
+        const sy = 32 + ((i * 23 + 5) % 52);
+        const twinkle = 160 + Math.round(Math.sin(this.frame * 0.06 + i * 1.7) * 75);
+        fillRect(ctx, rgb(twinkle, twinkle, 230, 0.85), sx, sy, i % 5 === 0 ? 1.5 : 1, i % 5 === 0 ? 1.5 : 1);
       }
-      drawGlow(ctx, 272, 46, 18, [226, 230, 200], 55);
-      drawCircle(ctx, "rgb(234, 230, 198)", 272, 46, 8);
-      drawCircle(ctx, "rgb(24, 31, 50)", 276, 44, 7);
-      drawCitySkyline(ctx, cam, this.frame, [26, 33, 49], [19, 25, 38], [88, 84, 59], 150);
+      drawGlow(ctx, 272, 46, 26, [226, 230, 200], 85);
+      drawCircle(ctx, "rgb(238, 234, 202)", 272, 46, 8);
+      drawCircle(ctx, "rgb(23, 30, 49)", 276, 44, 7);
+      drawCitySkyline(ctx, cam, this.frame, [26, 33, 50], [18, 24, 38], [104, 96, 66], 150);
+      // Distant ruined streetlamps
+      const lampStart = Math.floor(cam / 180) * 180;
+      for (let wx = lampStart; wx < cam + WIDTH + 180; wx += 180) {
+        const lx = wx - cam + 54;
+        fillRect(ctx, "rgba(38, 44, 58, 0.7)", lx, 96, 2, 54);
+        fillRect(ctx, "rgba(38, 44, 58, 0.7)", lx, 96, 9, 2);
+        drawGlow(ctx, lx + 8, 100, 14, [246, 214, 134], 42);
+        fillRect(ctx, "rgb(248, 226, 162)", lx + 7, 98, 2, 3);
+      }
     } else {
-      fillRect(ctx, "rgb(30, 39, 43)", 0, 0, WIDTH, HEIGHT);
+      const bgTop = this.level.lava
+        ? [34, 24, 26]
+        : this.level_index === 4
+          ? [32, 44, 50]
+          : [22, 30, 35];
+      const bgBot = this.level.lava
+        ? [56, 30, 24]
+        : this.level_index === 4
+          ? [46, 58, 64]
+          : [34, 43, 47];
+      drawSkyGradient(ctx, bgTop, bgBot, HEIGHT);
       const startX = ((-cam % 48) + 48) % 48 - 48;
       for (let x = startX; x < WIDTH; x += 48) {
-        for (let y = 40; y < HEIGHT; y += 16) {
-          strokeRect(ctx, "rgb(44, 52, 52)", x, y, 46, 14, 1);
+        for (let y = 32; y < HEIGHT; y += 16) {
+          const offset = (Math.floor(y / 16) % 2) * 24;
+          const bx = x + offset;
+          fillRect(ctx, "rgba(255, 255, 255, 0.025)", bx + 1, y + 1, 44, 12);
+          strokeRect(ctx, "rgba(62, 74, 78, 0.45)", bx, y, 46, 14, 0.75);
+        }
+      }
+      // Overhead sewer pipes in Level 2
+      if (this.level_index === 1) {
+        fillRect(ctx, "rgb(46, 58, 56)", 0, 33, WIDTH, 6);
+        drawLine(ctx, "rgb(74, 92, 86)", 0, 34, WIDTH, 34, 1);
+        drawLine(ctx, "rgb(24, 32, 32)", 0, 39, WIDTH, 39, 1);
+        const pipeStart = Math.floor(cam / 90) * 90;
+        for (let wx = pipeStart; wx < cam + WIDTH + 90; wx += 90) {
+          const px = wx - cam;
+          fillRect(ctx, "rgb(60, 74, 70)", px, 31, 6, 10);
+          // Occasional water drip
+          const dripY = 41 + ((this.frame + wx) % 120);
+          if (dripY < 160) {
+            fillRect(ctx, "rgba(116, 168, 152, 0.55)", px + 3, dripY, 1, 3);
+          }
         }
       }
     }
 
     if (this.level.water_y !== null) {
       const wy = this.level.water_y;
-      fillRect(
-        ctx,
-        this.level.lava ? "rgb(180, 62, 28)" : "rgb(31, 77, 65)",
-        0,
-        wy,
-        WIDTH,
-        HEIGHT - wy,
-      );
+      if (this.level.lava) {
+        const lgrad = ctx.createLinearGradient(0, wy, 0, HEIGHT);
+        lgrad.addColorStop(0, "rgb(232, 102, 34)");
+        lgrad.addColorStop(0.5, "rgb(184, 54, 24)");
+        lgrad.addColorStop(1, "rgb(118, 28, 18)");
+        ctx.fillStyle = lgrad;
+        ctx.fillRect(0, wy, WIDTH, HEIGHT - wy);
+        // Warm ambient lava up-glow
+        const glowGrad = ctx.createLinearGradient(0, wy - 28, 0, wy);
+        glowGrad.addColorStop(0, "rgba(255, 110, 36, 0)");
+        glowGrad.addColorStop(1, "rgba(255, 110, 36, 0.24)");
+        ctx.fillStyle = glowGrad;
+        ctx.fillRect(0, wy - 28, WIDTH, 28);
+      } else {
+        const wgrad = ctx.createLinearGradient(0, wy, 0, HEIGHT);
+        wgrad.addColorStop(0, "rgb(42, 102, 86)");
+        wgrad.addColorStop(1, "rgb(18, 48, 42)");
+        ctx.fillStyle = wgrad;
+        ctx.fillRect(0, wy, WIDTH, HEIGHT - wy);
+      }
       const first = Math.floor(cam / 16) * 16;
-      const waveCol = this.level.lava ? "rgb(248, 178, 57)" : "rgb(79, 117, 89)";
+      const waveCol = this.level.lava ? "rgb(255, 204, 82)" : "rgb(112, 164, 134)";
       for (let worldX = first; worldX < cam + WIDTH + 16; worldX += 16) {
         const x = worldX - cam;
         const idx = Math.floor(worldX / 16);
-        drawLine(ctx, waveCol, x, wy + ((Math.floor(this.frame / 15) + idx) % 3), x + 9, wy + 1);
+        const wyOff = Math.sin(this.frame * 0.08 + idx) * 1.2;
+        drawLine(ctx, waveCol, x, wy + 1 + wyOff, x + 10, wy + 1 - wyOff * 0.5, 1.2);
       }
-      if (this.level.lava && (this.scene === "rescue_preview" || this.scene === "cage_drop")) {
-        for (let e = 0; e < 10; e++) {
-          const ex = (e * 37 + Math.floor(this.scene_frame / 2)) % WIDTH;
-          const ey = wy - ((this.scene_frame + e * 19) % 86);
-          fillRect(ctx, "rgb(255, 206, 94)", ex, ey, 2, 2);
+      if (this.level.lava) {
+        for (let e = 0; e < 12; e++) {
+          const ex = ((e * 37 + Math.floor(this.frame * 0.45)) % WIDTH);
+          const ey = wy - ((this.frame + e * 23) % 92);
+          const alpha = Math.max(0, 1 - (wy - ey) / 92);
+          fillRect(ctx, rgb(255, 208, 98, alpha * 0.85), ex, ey, 1.5, 1.5);
         }
       }
     }
@@ -798,115 +870,185 @@ export class Game {
     if (this.level_index === 2 || this.level_index === 3) {
       for (let worldX = 70; worldX < this.level.width; worldX += 150) {
         const x = worldX - cam;
-        fillRect(ctx, "rgb(59, 52, 65)", x, 48, 44, 92);
-        drawEllipse(ctx, "rgb(80, 70, 82)", x, 36, 44, 28, 3);
+        if (x < -70 || x > WIDTH + 70) continue;
+        fillRect(ctx, "rgb(52, 46, 58)", x, 48, 44, 92);
+        strokeRect(ctx, "rgb(82, 74, 88)", x, 48, 44, 92, 1);
+        drawEllipse(ctx, "rgb(84, 74, 88)", x, 36, 44, 28, 2.5);
         for (const y of [68, 90, 112]) {
-          drawLine(ctx, "rgb(117, 94, 72)", x + 4, y, x + 39, y, 2);
+          drawLine(ctx, "rgb(122, 98, 74)", x + 4, y, x + 39, y, 2);
           for (let book = 0; book < 5; book++) {
-            fillRect(ctx, rgb(84 + book * 9, 69, 70 + book * 5), x + 5 + book * 7, y - 12, 5, 11);
+            const bh = 9 + ((book * 3 + worldX) % 4);
+            fillRect(ctx, rgb(88 + book * 10, 68 + (book % 2) * 10, 72 + book * 6), x + 5 + book * 7, y - bh - 1, 5, bh);
+            fillRect(ctx, "rgba(255, 236, 184, 0.25)", x + 6 + book * 7, y - bh + 1, 3, 1);
           }
         }
-        fillRect(ctx, "rgb(134, 110, 62)", x + 54, 84, 2, 20);
-        drawCircle(ctx, "rgb(229, 170, 67)", x + 55, 81, 3);
+        // Wall sconce with flickering warm glow
+        fillRect(ctx, "rgb(138, 114, 66)", x + 54, 84, 2, 20);
+        fillRect(ctx, "rgb(98, 80, 48)", x + 52, 84, 6, 2);
+        const flicker = Math.sin(this.frame * 0.22 + worldX) * 1.4;
+        drawGlow(ctx, x + 55, 80, 18 + flicker, [255, 178, 74], 78);
+        drawCircle(ctx, "rgb(255, 214, 108)", x + 55, 81, 2.5 + flicker * 0.2);
       }
     }
 
     if (this.level_index === 4) {
+      // Subway wall ceramic tile stripe
+      fillRect(ctx, "rgba(86, 112, 116, 0.35)", 0, 92, WIDTH, 10);
+      drawLine(ctx, "rgba(176, 192, 182, 0.35)", 0, 92, WIDTH, 92, 1);
+      drawLine(ctx, "rgba(176, 192, 182, 0.35)", 0, 102, WIDTH, 102, 1);
       for (let worldX = 260; worldX < this.level.width; worldX += 150) {
         const x = worldX - cam;
-        fillRect(ctx, "rgb(87, 106, 111)", x, 38, 12, 112);
-        fillRect(ctx, "rgb(166, 179, 157)", x - 37, 48, 86, 4);
-        fillRect(ctx, "rgb(37, 61, 70)", x + 20, 67, 88, 20);
-        drawText(ctx, "LAST TRAIN ->", x + 25, 73, CREAM);
-        fillRect(ctx, "rgb(90, 83, 73)", x + 30, 129, 50, 6);
-        drawLine(ctx, "rgb(90, 83, 73)", x + 35, 135, x + 35, 150, 2);
+        if (x < -100 || x > WIDTH + 100) continue;
+        fillRect(ctx, "rgb(82, 100, 106)", x, 38, 12, 112);
+        fillRect(ctx, "rgb(104, 124, 128)", x + 2, 38, 3, 112);
+        fillRect(ctx, "rgb(166, 179, 157)", x - 37, 46, 86, 4);
+        drawGlow(ctx, x + 6, 52, 26, [238, 246, 214], 45);
+        fillRect(ctx, "rgb(28, 48, 58)", x + 20, 67, 90, 20);
+        strokeRect(ctx, "rgb(154, 174, 168)", x + 20, 67, 90, 20, 1);
+        drawText(ctx, "LAST TRAIN ->", x + 26, 73, CREAM);
+        fillRect(ctx, "rgb(96, 88, 76)", x + 30, 129, 50, 6);
+        drawLine(ctx, "rgb(70, 64, 58)", x + 35, 135, x + 35, 150, 2);
+        drawLine(ctx, "rgb(70, 64, 58)", x + 75, 135, x + 75, 150, 2);
       }
       for (let y = 0; y < 75; y += 8) {
         drawLine(ctx, "rgb(155, 145, 113)", 20 - cam, y, 43 - cam, y);
       }
-      drawLine(ctx, "rgb(180, 155, 83)", 220 - cam, 149, 1300 - cam, 149, 2);
+      drawLine(ctx, "rgb(218, 186, 84)", 220 - cam, 149, 1300 - cam, 149, 2);
     }
 
     for (const platform of this.level.platforms) {
       const rect = platform.move(-cam, 0);
-      fillRect(ctx, "rgb(80, 81, 76)", rect.x, rect.y, rect.width, rect.height);
-      drawLine(ctx, "rgb(127, 124, 101)", rect.left, rect.top, rect.right - 1, rect.top, 2);
-      for (let x = rect.left + 12; x < rect.right; x += 22) {
-        drawLine(ctx, "rgb(47, 50, 49)", x, rect.top + 3, x - 4, rect.top + 9);
+      if (rect.right < -4 || rect.left > WIDTH + 4) continue;
+      const pgrad = ctx.createLinearGradient(0, rect.top, 0, rect.bottom);
+      pgrad.addColorStop(0, "rgb(94, 96, 90)");
+      pgrad.addColorStop(1, "rgb(56, 59, 57)");
+      ctx.fillStyle = pgrad;
+      ctx.fillRect(rect.x, rect.y, rect.width, rect.height);
+      // Top bevel highlight & dark edge underlip
+      drawLine(ctx, "rgb(152, 148, 122)", rect.left, rect.top + 0.5, rect.right, rect.top + 0.5, 1.5);
+      drawLine(ctx, "rgb(42, 46, 45)", rect.left, rect.top + 2.5, rect.right, rect.top + 2.5, 1);
+      strokeRect(ctx, "rgba(30, 34, 36, 0.7)", rect.x, rect.y, rect.width, rect.height, 0.75);
+      // Stone masonry seams & weathered cracks
+      for (let x = rect.left + 12; x < rect.right - 4; x += 22) {
+        drawLine(ctx, "rgba(42, 46, 46, 0.75)", x, rect.top + 3, x - 3, Math.min(rect.bottom - 1, rect.top + 9), 1);
+        if (rect.height >= 20) {
+          drawLine(ctx, "rgba(130, 128, 114, 0.2)", x + 6, rect.top + 12, x + 16, rect.top + 12, 1);
+        }
+      }
+      // Subtle moss tufts on sewer & ruined street ledges
+      if (this.level_index === 0 || this.level_index === 1) {
+        const mossCol = this.level_index === 1 ? "rgb(64, 112, 84)" : "rgb(78, 102, 72)";
+        for (let x = rect.left + 6; x < rect.right - 6; x += 28) {
+          fillRect(ctx, mossCol, x, rect.top + 1, 5, 2);
+          fillRect(ctx, mossCol, x + 2, rect.top + 3, 2, 2);
+        }
       }
     }
 
     for (const hazard of this.level.hazards) {
       const rect = hazard.move(-cam, 0);
-      ctx.fillStyle = "rgb(187, 151, 127)";
+      if (rect.right < -4 || rect.left > WIDTH + 4) continue;
+      fillRect(ctx, "rgb(56, 52, 54)", rect.left, rect.bottom - 1.5, rect.width, 1.5);
       for (let x = rect.left; x < rect.right; x += 4) {
+        // Left lit facet
+        ctx.fillStyle = "rgb(218, 198, 180)";
         ctx.beginPath();
-        ctx.moveTo(x, rect.bottom);
+        ctx.moveTo(x, rect.bottom - 1);
         ctx.lineTo(x + 2, rect.top);
-        ctx.lineTo(x + 4, rect.bottom);
+        ctx.lineTo(x + 2, rect.bottom - 1);
+        ctx.closePath();
+        ctx.fill();
+        // Right shaded facet
+        ctx.fillStyle = "rgb(138, 106, 92)";
+        ctx.beginPath();
+        ctx.moveTo(x + 2, rect.bottom - 1);
+        ctx.lineTo(x + 2, rect.top);
+        ctx.lineTo(x + 4, rect.bottom - 1);
         ctx.closePath();
         ctx.fill();
       }
     }
 
+    const reach = this.player.rect.inflate(16, 12);
     const exitRect = this.level.exit.move(-cam, 0);
     if (this.level_index === 0 || (this.level_index === 3 && this.friend !== null)) {
-      drawEllipse(ctx, "rgb(20, 24, 26)", exitRect.x, exitRect.y, exitRect.width, exitRect.height);
+      drawEllipse(ctx, "rgb(14, 18, 22)", exitRect.x, exitRect.y, exitRect.width, exitRect.height);
+      drawEllipse(ctx, "rgb(134, 128, 104)", exitRect.x, exitRect.y, exitRect.width, exitRect.height, 1.2);
       if (this.scene === "manhole") {
         for (let y = 151; y < HEIGHT; y += 5) {
           drawLine(ctx, "rgb(141, 122, 80)", exitRect.x + 7, y, exitRect.right - 7, y);
         }
       }
     } else if (this.level_index !== 4) {
-      strokeRect(ctx, "rgb(124, 112, 77)", exitRect.x, exitRect.y, exitRect.width, exitRect.height, 2);
+      fillRect(ctx, "rgb(26, 32, 38)", exitRect.x, exitRect.y, exitRect.width, exitRect.height);
+      strokeRect(ctx, "rgb(164, 148, 102)", exitRect.x, exitRect.y, exitRect.width, exitRect.height, 1.8);
+      drawCircle(ctx, CREAM, exitRect.right - 5, exitRect.centery, 1.3);
+      if (!this.scene && !this.player.hidden && reach.colliderect(this.level.exit)) {
+        this.drawInteractBadge(ctx, exitRect.centerx, exitRect.top, "E");
+      }
     }
 
     if (this.level.control_door !== null) {
       const rect = this.level.control_door.move(-cam, 0);
-      fillRect(ctx, "rgb(40, 53, 57)", rect.x, rect.y, rect.width, rect.height);
-      strokeRect(ctx, "rgb(116, 172, 147)", rect.x, rect.y, rect.width, rect.height, 2);
-      drawText(ctx, "CONTROL", rect.x - 8, rect.y - 9, CREAM);
-      drawCircle(ctx, CREAM, rect.right - 5, rect.centery, 1);
+      fillRect(ctx, "rgb(34, 48, 52)", rect.x, rect.y, rect.width, rect.height);
+      strokeRect(ctx, "rgb(116, 178, 152)", rect.x, rect.y, rect.width, rect.height, 1.8);
+      drawGlow(ctx, rect.centerx, rect.centery, 16, [116, 192, 162], 40);
+      drawText(ctx, "CONTROL", rect.centerx, rect.y - 10, CREAM, "center", 7);
+      drawCircle(ctx, CREAM, rect.right - 5, rect.centery, 1.3);
+      if (!this.scene && !this.lever_unlocked && reach.colliderect(this.level.control_door)) {
+        this.drawInteractBadge(ctx, rect.centerx, rect.top - 9, "E: ENTER");
+      }
     }
 
     if (this.level.button !== null) {
       const rect = this.level.button.move(-cam, 0);
-      fillRect(ctx, "rgb(108, 112, 107)", rect.centerx - 2, rect.bottom, 4, 150 - rect.bottom);
+      fillRect(ctx, "rgb(92, 96, 94)", rect.centerx - 2, rect.bottom, 4, 150 - rect.bottom);
       const pad = rect.inflate(8, 8);
       fillRect(ctx, "rgb(108, 112, 107)", pad.x, pad.y, pad.width, pad.height);
-      fillRect(
-        ctx,
-        this.button_pressed ? "rgb(106, 189, 131)" : "rgb(220, 87, 77)",
-        rect.x,
-        rect.y,
-        rect.width,
-        rect.height,
-      );
-      drawText(ctx, "E / CLICK", rect.x - 14, rect.y - 16, CREAM);
+      strokeRect(ctx, "rgb(52, 56, 58)", pad.x, pad.y, pad.width, pad.height, 1);
+      const btnCol = this.button_pressed ? "rgb(106, 206, 138)" : "rgb(232, 82, 72)";
+      drawGlow(ctx, rect.centerx, rect.centery, 16, this.button_pressed ? [106, 210, 140] : [236, 86, 74], 75);
+      fillRect(ctx, btnCol, rect.x, rect.y, rect.width, rect.height);
+      strokeRect(ctx, CREAM, rect.x, rect.y, rect.width, rect.height, 0.75);
+      drawText(ctx, "E / CLICK", rect.centerx, rect.y - 16, CREAM, "center", 7);
     }
 
     if (this.level_index === 5) {
       for (const worldX of [100, 340, 580, 780]) {
         const x = worldX - cam;
-        strokeRect(ctx, "rgb(65, 74, 80)", x, 57, 38, 42, 2);
-        fillRect(ctx, "rgb(49, 107, 93)", x + 5, 63, 28, 18);
-        drawLine(ctx, "rgb(115, 181, 137)", x + 8, 75, x + 26, 69, 1);
+        if (x < -45 || x > WIDTH + 45) continue;
+        fillRect(ctx, "rgb(36, 42, 48)", x, 57, 38, 42);
+        strokeRect(ctx, "rgb(78, 88, 96)", x, 57, 38, 42, 1.5);
+        fillRect(ctx, "rgb(34, 88, 76)", x + 5, 63, 28, 18);
+        drawGlow(ctx, x + 19, 72, 18, [88, 194, 162], 32);
+        const waveY = 72 + Math.sin(this.frame * 0.1 + worldX) * 3;
+        drawLine(ctx, "rgb(138, 224, 174)", x + 7, 74, x + 16, waveY, 1.2);
+        drawLine(ctx, "rgb(138, 224, 174)", x + 16, waveY, x + 28, 69, 1.2);
+        const ledCol = (Math.floor(this.frame / 20) + worldX) % 2 === 0 ? "rgb(122, 232, 148)" : "rgb(232, 196, 88)";
+        drawCircle(ctx, ledCol, x + 9, 88, 1.3);
+        drawCircle(ctx, "rgb(218, 96, 86)", x + 15, 88, 1.3);
         drawLine(ctx, "rgb(97, 79, 70)", x + 19, 99, x + 19, 118, 2);
       }
       if (this.button_pressed && this.level.button !== null) {
-        const col = Math.floor(this.frame / 15) % 2 ? "rgb(217, 79, 71)" : "rgb(97, 44, 43)";
-        drawCircle(ctx, col, this.level.button.x - cam, 45, 4);
+        const pulse = 0.5 + 0.5 * Math.sin(this.frame * 0.25);
+        const bx = this.level.button.x - cam;
+        drawGlow(ctx, bx, 45, 24 + pulse * 10, [238, 68, 62], Math.round(95 * pulse));
+        drawCircle(ctx, rgb(Math.round(130 + 115 * pulse), 52, 48), bx, 45, 4);
       }
     }
 
     for (const closet of this.level.closets) {
       const rect = closet.move(-cam, 0);
       fillRect(ctx, "rgb(74, 51, 42)", rect.x, rect.y, rect.width, rect.height);
-      strokeRect(ctx, "rgb(137, 100, 69)", rect.x, rect.y, rect.width, rect.height, 2);
+      fillRect(ctx, "rgb(92, 64, 50)", rect.x - 1, rect.y - 2, rect.width + 2, 2);
+      strokeRect(ctx, "rgb(148, 110, 76)", rect.x, rect.y, rect.width, rect.height, 1.5);
       drawLine(ctx, "rgb(35, 28, 31)", rect.centerx, rect.top + 2, rect.centerx, rect.bottom - 2);
-      drawCircle(ctx, CREAM, rect.centerx - 3, rect.centery, 1);
+      drawCircle(ctx, CREAM, rect.centerx - 3, rect.centery, 1.2);
+      drawCircle(ctx, CREAM, rect.centerx + 3, rect.centery, 1.2);
       if (this.player.hidden && rect.centerx === this.player.rect.centerx - cam) {
-        drawText(ctx, "HIDDEN", rect.x - 4, rect.y - 9, CREAM);
+        this.drawInteractBadge(ctx, rect.centerx, rect.top, "E: EXIT");
+      } else if (!this.scene && !this.player.hidden && reach.colliderect(closet)) {
+        this.drawInteractBadge(ctx, rect.centerx, rect.top, "E: HIDE");
       }
     }
 
@@ -917,10 +1059,14 @@ export class Game {
         fillRect(ctx, "rgb(95, 94, 81)", rect.x, rect.bottom - 5, 14, 5);
         const endX = this.friend !== null ? rect.right : rect.left;
         const endY = this.friend !== null ? rect.top + 5 : rect.top;
-        drawLine(ctx, "rgb(176, 146, 83)", rect.centerx, rect.bottom - 5, endX, endY, 3);
+        drawLine(ctx, "rgb(196, 162, 92)", rect.centerx, rect.bottom - 5, endX, endY, 2.5);
+        drawCircle(ctx, "rgb(232, 118, 72)", endX, endY, 2.5);
+        if (!this.scene && this.friend === null && reach.colliderect(this.level.lever)) {
+          this.drawInteractBadge(ctx, rect.centerx, rect.top, "E: PULL");
+        }
       } else {
         strokeRect(ctx, "rgb(137, 112, 76)", rect.x - 4, 148, 22, 3, 1);
-        drawText(ctx, "LOCKED", rect.x - 7, 136, CREAM);
+        drawText(ctx, "LOCKED", rect.x - 7, 136, CREAM, "left", 7);
       }
     }
 
@@ -932,9 +1078,9 @@ export class Game {
       } else if (this.scene === "rescue_preview") {
         rect.x += Math.round(Math.sin(this.scene_frame * 0.07) * 2);
       }
-      drawLine(ctx, "rgb(148, 146, 134)", this.level.cage.centerx - cam, 20, rect.centerx, rect.top);
+      drawLine(ctx, "rgb(148, 146, 134)", this.level.cage.centerx - cam, 20, rect.centerx, rect.top, 1.5);
       drawFriend(ctx, rect.x + 10, rect.bottom - 20, this.frame);
-      strokeRect(ctx, "rgb(168, 162, 138)", rect.x, rect.y, rect.width, rect.height, 2);
+      strokeRect(ctx, "rgb(176, 170, 146)", rect.x, rect.y, rect.width, rect.height, 2);
       for (let x = rect.x + 5; x < rect.right; x += 5) {
         drawLine(ctx, "rgb(168, 162, 138)", x, rect.top, x, rect.bottom);
       }
@@ -954,27 +1100,59 @@ export class Game {
 
     if (this.level.manuscript !== null && !this.has_manuscript) {
       const rect = this.level.manuscript.move(-cam, 0);
-      fillRect(ctx, CREAM, rect.x, rect.y, rect.width, rect.height);
-      for (let y = rect.top + 3; y < rect.bottom - 2; y += 3) {
-        drawLine(ctx, "rgb(113, 84, 57)", rect.x + 3, y, rect.right - 3, y);
+      const floatY = rect.y + 3 + Math.sin(this.frame * 0.1) * 1.5;
+      drawManuscript(ctx, rect.x + 1, floatY, this.frame);
+      if (!this.scene && reach.colliderect(this.level.manuscript)) {
+        this.drawInteractBadge(ctx, rect.centerx, rect.top, "E: TAKE");
       }
     }
 
     for (const ghost of this.ghosts) {
       const rect = ghost.rect.move(-cam, 0);
-      const color = ghost.sleep_time
-        ? "rgb(111, 119, 139)"
+      if (rect.right < -20 || rect.left > WIDTH + 20) continue;
+      const bob = ghost.sleep_time ? 2 : Math.sin(this.frame * 0.14 + ghost.x * 0.05) * 1.8;
+      const gy = rect.y + bob;
+      const auraColor = ghost.sleep_time
+        ? [110, 122, 152]
         : ghost.stun_time
-          ? "rgb(230, 215, 151)"
-          : ghost.alert
-            ? "rgb(217, 137, 126)"
-            : "rgb(155, 185, 183)";
-      drawEllipse(ctx, color, rect.x, rect.y, rect.width, rect.height);
-      fillRect(ctx, color, rect.x, rect.centery, 14, 9);
-      fillRect(ctx, INK, rect.x + 4, rect.y + 7, 2, 3);
-      fillRect(ctx, INK, rect.x + 9, rect.y + 7, 2, 3);
+          ? [248, 224, 132]
+          : ghost.alert || ghost.chasing
+            ? [235, 118, 108]
+            : [132, 206, 212];
+      const bodyColor = ghost.sleep_time
+        ? "rgba(116, 126, 148, 0.85)"
+        : ghost.stun_time
+          ? "rgba(238, 222, 152, 0.92)"
+          : ghost.alert || ghost.chasing
+            ? "rgba(226, 140, 132, 0.92)"
+            : "rgba(162, 198, 202, 0.9)";
+
+      drawGlow(ctx, rect.centerx, gy + 10, 15, auraColor, ghost.sleep_time ? 40 : 75);
+      drawEllipse(ctx, bodyColor, rect.x, gy, rect.width, 17);
+      // Inner ethereal highlight
+      drawEllipse(ctx, "rgba(238, 248, 250, 0.35)", rect.x + 3, gy + 2, 7, 5);
+      // Flowing wispy bottom tendrils
+      for (let i = 0; i < 4; i++) {
+        const wave = Math.sin(this.frame * 0.22 + i * 1.5) * (ghost.sleep_time ? 0.5 : 1.8);
+        drawEllipse(ctx, bodyColor, rect.x + i * 3.5, gy + 13 + wave, 4, 7);
+      }
+      // Eyes
+      const eyeCol = ghost.alert || ghost.chasing ? "rgb(255, 236, 148)" : INK;
+      if (ghost.sleep_time) {
+        drawLine(ctx, INK, rect.x + 3, gy + 8, rect.x + 6, gy + 8, 1);
+        drawLine(ctx, INK, rect.x + 8, gy + 8, rect.x + 11, gy + 8, 1);
+      } else {
+        fillRect(ctx, eyeCol, rect.x + 4, gy + 6, 2, 3);
+        fillRect(ctx, eyeCol, rect.x + 9, gy + 6, 2, 3);
+      }
+      if (ghost.stun_time) {
+        const sparkAngle = this.frame * 0.25;
+        drawCircle(ctx, "rgb(255, 244, 172)", rect.centerx + Math.cos(sparkAngle) * 8, gy + 2, 1.3);
+        drawCircle(ctx, "rgb(255, 244, 172)", rect.centerx - Math.cos(sparkAngle) * 8, gy + 2, 1.3);
+      }
       if (ghost.alert) {
-        fillRect(ctx, "rgb(224, 157, 96)", rect.x, rect.y - 5, Math.round((14 * ghost.alert) / 45), 2);
+        fillRect(ctx, "rgba(10, 14, 24, 0.7)", rect.x, gy - 6, 14, 3);
+        fillRect(ctx, "rgb(240, 166, 94)", rect.x, gy - 6, Math.round((14 * ghost.alert) / 45), 3);
       }
       const state = ghost.sleep_time
         ? "ZZZ"
@@ -983,7 +1161,7 @@ export class Game {
           : ghost.chasing
             ? "CHASE"
             : "";
-      drawText(ctx, `${state} ${3 - ghost.stuns_used}`.trim(), rect.x - 2, rect.y - 13, CREAM);
+      drawText(ctx, `${state} ${3 - ghost.stuns_used}`.trim(), rect.centerx, gy - 15, CREAM, "center", 7);
     }
 
     if (this.friend !== null && this.scene !== "train") {
@@ -1107,6 +1285,15 @@ export class Game {
       }
     }
 
+    // Subtle ambient drifting dust motes
+    if (!this.scene && this.level_index !== 4) {
+      for (let d = 0; d < 14; d++) {
+        const dx = (((d * 43 + Math.floor(this.frame * 0.18) - Math.floor(cam * 0.4)) % WIDTH) + WIDTH) % WIDTH;
+        const dy = 36 + ((d * 29 + Math.round(Math.sin(this.frame * 0.03 + d) * 6)) % 110);
+        fillRect(ctx, "rgba(220, 228, 224, 0.22)", dx, dy, 1.2, 1.2);
+      }
+    }
+
     this.drawDarkness(ctx, mouse);
 
     if (this.scene) {
@@ -1150,9 +1337,10 @@ export class Game {
       return;
     }
 
-    fillRect(ctx, INK, 0, 0, WIDTH, 31);
+    fillRect(ctx, "rgba(10, 14, 24, 0.92)", 0, 0, WIDTH, 31);
+    drawLine(ctx, "rgba(138, 127, 93, 0.7)", 0, 31, WIDTH, 31, 0.75);
     const chapter = this.level_index === 5 ? "SIDE ROOM" : `${this.level_index + 1}/5`;
-    drawText(ctx, `${chapter}  ${this.level.name}`, 7, 4, CREAM);
+    drawText(ctx, `${chapter}  ${this.level.name}`, 7, 4, CREAM, "left", 8);
     const objectives = [
       "E: CLIMB DOWN THE MANHOLE",
       "E: ENTER THE ARCHIVE",
@@ -1167,31 +1355,34 @@ export class Game {
         ? "ALARM! RETURN LEFT TO THE DOOR!"
         : "SNEAK RIGHT. E / CLICK: BUTTON",
     ];
-    drawText(ctx, objectives[this.level_index], 7, 17, "rgb(165, 182, 174)");
+    drawText(ctx, objectives[this.level_index], 7, 17, "rgb(168, 192, 182)", "left", 7.5);
 
-    fillRect(ctx, INK, 0, 166, WIDTH, 14);
+    fillRect(ctx, "rgba(10, 14, 24, 0.92)", 0, 166, WIDTH, 14);
+    drawLine(ctx, "rgba(138, 127, 93, 0.55)", 0, 166, WIDTH, 166, 0.75);
     const status = "F: LIGHT " + (this.flashlight ? "ON" : "OFF");
     const controls =
       this.level_index === 4 ? "A/D MOVE  SHIFT SPRINT" : "A/D MOVE  SPACE x2 JUMP";
-    drawText(ctx, `${controls}  ${status}`, 5, 169, CREAM);
+    drawText(ctx, `${controls}  |  ${status}`, 6, 169, CREAM, "left", 7.5);
+    drawCircle(ctx, this.flashlight ? "rgb(255, 226, 128)" : "rgb(92, 102, 114)", WIDTH - 9, 173, 2.5);
 
     if (this.message_time) {
-      fillRect(ctx, INK, 0, 34, WIDTH, 14);
-      drawText(ctx, this.message, 5, 37, CREAM);
+      fillRect(ctx, "rgba(13, 19, 32, 0.92)", 10, 34, WIDTH - 20, 15);
+      strokeRect(ctx, "rgba(236, 223, 174, 0.85)", 10, 34, WIDTH - 20, 15, 0.75);
+      drawText(ctx, this.message, 160, 38, "rgb(255, 236, 178)", "center", 7.5);
     }
 
     if (this.flashlight_prompt) {
-      fillRect(ctx, INK, 22, 53, 276, 36);
+      fillRect(ctx, "rgba(10, 14, 24, 0.95)", 22, 53, 276, 36);
       strokeRect(ctx, CREAM, 22, 53, 276, 36, 1);
-      drawText(ctx, "IT'S TOO DARK DOWN HERE.", 34, 61, CREAM);
-      drawText(ctx, "PRESS F TO TURN ON YOUR FLASHLIGHT.", 34, 74, CREAM);
+      drawText(ctx, "IT'S TOO DARK DOWN HERE.", 160, 60, CREAM, "center", 8);
+      drawText(ctx, "PRESS F TO TURN ON YOUR FLASHLIGHT.", 160, 73, "rgb(175, 198, 188)", "center", 7.5);
     } else {
       const tutorial = this.currentTutorial();
       if (tutorial !== null) {
-        fillRect(ctx, "rgba(13, 17, 27, 0.86)", 18, 35, 284, 28);
-        strokeRect(ctx, "rgba(236, 223, 174, 0.86)", 18, 35, 284, 28, 1);
-        drawText(ctx, tutorial[0], 160, 40, CREAM, "center");
-        drawText(ctx, tutorial[1], 160, 51, "rgb(175, 198, 188)", "center");
+        fillRect(ctx, "rgba(10, 15, 26, 0.9)", 16, 35, 288, 28);
+        strokeRect(ctx, "rgba(236, 223, 174, 0.85)", 16, 35, 288, 28, 0.85);
+        drawText(ctx, tutorial[0], 160, 40, CREAM, "center", 7.5);
+        drawText(ctx, tutorial[1], 160, 51, "rgb(175, 198, 188)", "center", 7);
       }
     }
 
