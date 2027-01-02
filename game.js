@@ -143,6 +143,24 @@ export class Game {
     }
   }
 
+  jumpToLevel(index) {
+    if (index < 0 || index >= this.levels.length) return;
+    this.completed = false;
+    this.lever_unlocked = false;
+    this.prison_ghosts = null;
+    this.palace_checkpoint = false;
+    this.prison_checkpoint = null;
+    this.button_checkpoint = false;
+    this.loadLevel(index);
+    if (index === 4) {
+      this.player.rect.bottom = this.level.platforms[0].top;
+      this.player.vel_y = 0;
+      this.player.on_ground = true;
+      this.releaseFriend();
+    }
+    this.notify(`WARPED TO: ${this.level.name}`);
+  }
+
   returnToPrison() {
     const guards = this.prison_ghosts;
     this.lever_unlocked = this.lever_unlocked || this.button_pressed;

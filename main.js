@@ -9,6 +9,55 @@ const playBtn = document.getElementById("play-btn");
 const playFsBtn = document.getElementById("play-fs-btn");
 const fsBtn = document.getElementById("fs-btn");
 const muteBtn = document.getElementById("mute-btn");
+const levelSwitcher = document.getElementById("level-switcher");
+const switcherCloseBtn = document.getElementById("switcher-close");
+const levelButtons = Array.from(levelSwitcher.querySelectorAll("button[data-level]"));
+
+const SECRET_CODE = [
+  "KeyL",
+  "KeyO",
+  "KeyL",
+  "ArrowUp",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowLeft",
+  "ArrowRight",
+  "KeyB",
+  "KeyA",
+];
+const recentKeys = [];
+
+function syncLevelButtons() {
+  for (const btn of levelButtons) {
+    btn.classList.toggle("active", Number(btn.dataset.level) === game.level_index);
+  }
+}
+
+function toggleLevelSwitcher(forceOpen = null) {
+  const open = forceOpen === null ? levelSwitcher.classList.contains("hidden") : forceOpen;
+  levelSwitcher.classList.toggle("hidden", !open);
+  if (open) syncLevelButtons();
+}
+
+function trackSecretCode(code) {
+  recentKeys.push(code);
+  if (recentKeys.length > SECRET_CODE.length) {
+    recentKeys.shift();
+  }
+  if (
+    recentKeys.length === SECRET_CODE.length &&
+    SECRET_CODE.every((expected, idx) => recentKeys[idx] === expected)
+  ) {
+    recentKeys.length = 0;
+    toggleLevelSwitcher(true);
+    if (started && !game.scene && !game.completed) {
+      game.notify("LEVEL SELECT UNLOCKED!");
+    }
+  }
+}
 
 canvas.width = WIDTH;
 canvas.height = HEIGHT;
@@ -52,6 +101,9 @@ function updateMouseFromEvent(e) {
 }
 
 window.addEventListener("keydown", (e) => {
+  if (!e.repeat) {
+    trackSecretCode(e.code);
+  }
   if (!started) {
     if (e.code === "Enter" || e.code === "Space") {
       e.preventDefault();
@@ -128,6 +180,24 @@ async function startGame(requestFs) {
 playBtn.addEventListener("click", () => startGame(false));
 playFsBtn.addEventListener("click", () => startGame(true));
 
+switcherCloseBtn.addEventListener("click", () => {
+  toggleLevelSwitcher(false);
+  canvas.focus();
+});
+
+for (const btn of levelButtons) {
+  btn.addEventListener("click", async () => {
+    const targetLevel = Number(btn.dataset.level);
+    if (!started) {
+      await startGame(false);
+    }
+    game.jumpToLevel(targetLevel);
+    soundtrack.update(game.level_index, game.scene);
+    syncLevelButtons();
+    canvas.focus();
+  });
+}
+
 // Render initial frame behind the start overlay.
 game.draw(canvas, ctx, mouse);
 
@@ -144,8 +214,12 @@ function loop(now) {
     let steps = 0;
     while (accumulator >= STEP_MS && steps < 4) {
       const batch = eventQueue.splice(0, eventQueue.length);
+      const prevLevel = game.level_index;
       game.update(keys, batch, mouse);
       soundtrack.update(game.level_index, game.scene);
+      if (game.level_index !== prevLevel) {
+        syncLevelButtons();
+      }
       accumulator -= STEP_MS;
       steps += 1;
     }
