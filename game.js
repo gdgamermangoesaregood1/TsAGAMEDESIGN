@@ -70,6 +70,9 @@ export class Game {
     this.completed = false;
     this.lever_unlocked = false;
     this.prison_ghosts = null;
+    this.palace_checkpoint = false;
+    this.prison_checkpoint = null;
+    this.button_checkpoint = false;
     this.message = "";
     this.message_time = 0;
     this.frame = 0;
@@ -101,6 +104,27 @@ export class Game {
     this.flashlight_prompt = index === 1 && !this.flashlight;
     this.train_time = TRAIN_FRAMES;
     this.button_pressed = false;
+    if (index === 2 && this.palace_checkpoint) {
+      this.player.rect.setBottomleft(995, 150);
+      this.has_manuscript = true;
+    } else if (index === 3 && this.prison_checkpoint === "friend_freed") {
+      if (this.level.bridge !== null) {
+        this.level.platforms.push(this.level.bridge.copy());
+      }
+      this.player.rect.setMidbottom(this.level.cage.centerx, 150);
+      this.releaseFriend();
+      for (const ghost of this.ghosts) {
+        ghost.begin_chase(this.player);
+      }
+    } else if (index === 3 && this.prison_checkpoint === "lever") {
+      this.player.rect.setBottomleft(this.level.control_door.x + 4, 150);
+    } else if (index === 5 && this.button_checkpoint) {
+      this.player.rect.setBottomleft(785, 150);
+      this.button_pressed = true;
+      for (const ghost of this.ghosts) {
+        ghost.begin_chase(this.player);
+      }
+    }
     if (index === 4) {
       this.player.on_ground = false;
       this.releaseFriend();
@@ -122,13 +146,19 @@ export class Game {
   returnToPrison() {
     const guards = this.prison_ghosts;
     this.lever_unlocked = this.lever_unlocked || this.button_pressed;
+    if (this.lever_unlocked) {
+      this.prison_checkpoint = "lever";
+    }
+    this.button_checkpoint = false;
     this.loadLevel(3);
     this.player.rect.setBottomleft(this.level.control_door.x + 4, 150);
-    this.ghosts = guards;
+    if (guards) {
+      this.ghosts = guards;
+    }
     this.prison_ghosts = null;
     this.notify(
       this.lever_unlocked
-        ? "THE LEVER IS READY. E: LOWER THE CAGE."
+        ? "CHECKPOINT! LEVER READY. E: LOWER THE CAGE."
         : "THE LEVER IS STILL LOCKED. FIND THE CONTROL ROOM BUTTON.",
     );
   }
@@ -148,19 +178,21 @@ export class Game {
       this.loadLevel(1);
       this.startScene("sewer_flight");
     } else if (scene === "cage_drop") {
+      this.prison_checkpoint = "friend_freed";
       this.player.rect.setMidbottom(this.level.cage.centerx, 150);
       this.player.vel_y = 0;
       this.releaseFriend();
       for (const ghost of this.ghosts) {
         ghost.begin_chase(this.player);
       }
-      this.notify("THE GHOSTS HEARD THE CAGE! RUN TO THE SUBWAY!");
+      this.notify("CHECKPOINT! FRIEND FREED - RUN TO THE SUBWAY!");
     } else if (scene === "lever_rise") {
       this.button_pressed = true;
+      this.button_checkpoint = true;
       for (const ghost of this.ghosts) {
         ghost.begin_chase(this.player);
       }
-      this.notify("ALARM! GET BACK TO THE DOOR ON THE LEFT!");
+      this.notify("CHECKPOINT! ALARM! GET BACK TO THE LEFT DOOR!");
     } else if (scene === "station_drop") {
       this.player.rect.bottom = this.level.platforms[0].top;
       this.player.vel_y = 0;
@@ -170,6 +202,8 @@ export class Game {
     } else if (scene === "train") {
       this.startScene("ending");
     } else if (scene === "ending") {
+      this.startScene("credits");
+    } else if (scene === "credits") {
       this.completed = true;
     }
   }
@@ -228,8 +262,9 @@ export class Game {
         this.notify("CONTROL ROOM CLEARED. USE THE LEVER.");
       } else {
         this.prison_ghosts = this.ghosts;
+        this.button_checkpoint = false;
         this.loadLevel(5);
-        this.notify("SNEAK RIGHT TO THE BUTTON. E / CLICK: PRESS IT.");
+        this.notify("CHECKPOINT! SNEAK RIGHT TO THE BUTTON.");
       }
       return;
     }
@@ -247,7 +282,8 @@ export class Game {
       reach.colliderect(this.level.manuscript)
     ) {
       this.has_manuscript = true;
-      this.notify("MANUSCRIPT FOUND. RETURN LEFT TO SAVE YOUR FRIEND!");
+      this.palace_checkpoint = true;
+      this.notify("CHECKPOINT! MANUSCRIPT FOUND. RETURN LEFT!");
     } else if (reach.colliderect(this.level.exit)) {
       if (this.level_index === 0) {
         this.player.rect.centerx = this.level.exit.centerx;
@@ -255,11 +291,14 @@ export class Game {
       } else if (this.level_index === 1) {
         this.loadLevel(2);
       } else if (this.level_index === 2 && this.has_manuscript) {
+        this.palace_checkpoint = false;
         this.loadLevel(3);
         this.startScene("rescue_preview");
       } else if (this.level_index === 3) {
         if (this.friend !== null && Math.abs(this.friend.rect.x - this.player.rect.x) <= 90) {
           const hunters = this.ghosts;
+          this.prison_checkpoint = null;
+          this.button_checkpoint = false;
           this.loadLevel(4);
           for (let i = 0; i < Math.min(this.ghosts.length, hunters.length); i++) {
             this.ghosts[i].stuns_used = hunters[i].stuns_used;
@@ -333,8 +372,15 @@ export class Game {
           this.flashlight = false;
           this.lever_unlocked = false;
           this.prison_ghosts = null;
+          this.palace_checkpoint = false;
+          this.prison_checkpoint = null;
+          this.button_checkpoint = false;
           this.loadLevel(0);
           this.startScene("intro");
+        } else if (code === "KeyC" && this.completed && !this.scene) {
+          this.completed = false;
+          this.startScene("credits");
+          return;
         } else if (code === "Enter" && this.scene) {
           this.finishScene();
           return;
@@ -538,25 +584,25 @@ export class Game {
     }
     const x = this.player.rect.x;
     if (this.level_index === 0) {
-      if (x < 85) {
+      if (x < 105) {
         return [
           "TUTORIAL: MOVE WITH A / D OR ARROW KEYS",
           "PRESS SPACE OR W TO JUMP OVER SPIKES",
         ];
       }
-      if (x < 235) {
+      if (x < 305) {
         return [
           "TUTORIAL: DOUBLE JUMP - PRESS SPACE TWICE",
           "HOLD D + TAP SPACE AGAIN IN MID-AIR",
         ];
       }
-      if (x >= 315 && x < 485) {
+      if (x >= 380 && x < 550) {
         return [
           "TIP: JUMP BEFORE WALKING OFF A LEDGE",
           "WALKING OFF ONLY LEAVES 1 AIR JUMP",
         ];
       }
-      if (x >= 1490) {
+      if (x >= 1560) {
         return [
           "TUTORIAL: WALK TO THE MANHOLE & PRESS E",
           "CLIMB DOWN INTO THE SEWERS",
@@ -1132,11 +1178,13 @@ export class Game {
     }
 
     if (this.completed) {
-      fillRect(ctx, INK, 29, 61, 262, 60);
-      strokeRect(ctx, CREAM, 29, 61, 262, 60, 1);
-      drawText(ctx, "THE LOST MANUSCRIPT", 160, 72, CREAM, "center");
-      drawText(ctx, "YOU AND YOUR FRIEND ESCAPED!", 160, 88, CREAM, "center");
-      drawText(ctx, "R: PLAY AGAIN", 160, 104, CREAM, "center");
+      fillRect(ctx, INK, 16, 48, 288, 86);
+      strokeRect(ctx, CREAM, 16, 48, 288, 86, 1);
+      drawText(ctx, "THE LOST MANUSCRIPT", 160, 56, CREAM, "center");
+      drawText(ctx, "YOU AND YOUR FRIEND ESCAPED!", 160, 70, CREAM, "center");
+      drawText(ctx, 'MUSIC: "PORTAL TO THE OTHER SIDE"', 160, 88, "rgb(175, 198, 188)", "center");
+      drawText(ctx, "NANDINANUBIS FEAT. HATSUNE MIKU (NEWGROUNDS)", 160, 99, "rgb(175, 198, 188)", "center");
+      drawText(ctx, "R: PLAY AGAIN   C: CREDITS", 160, 117, CREAM, "center");
     }
   }
 }

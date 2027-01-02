@@ -7,6 +7,7 @@ export const SCENE_LENGTHS = {
   station_drop: 90,
   train: 180,
   ending: 720,
+  credits: 480,
   lever_rise: 180,
 };
 
@@ -554,6 +555,33 @@ export function drawEnding(ctx, elapsed) {
       : "EXPLORER: NEXT TIME, NO GHOST PALACES.";
 }
 
+export function drawCredits(ctx, elapsed) {
+  drawSkyGradient(ctx, [12, 16, 30], [28, 34, 52], 180);
+  for (let i = 0; i < 24; i++) {
+    const sx = ((i * 53 + 17) % 314) + 3;
+    const sy = 24 + ((i * 29 + 7) % 122);
+    const twinkle = 175 + Math.round(Math.sin(elapsed * 0.08 + i) * 65);
+    fillRect(ctx, rgb(twinkle, twinkle, 235), sx, sy, 1, 1);
+  }
+
+  fillRect(ctx, "rgba(10, 14, 24, 0.88)", 16, 26, 288, 118);
+  strokeRect(ctx, CREAM, 16, 26, 288, 118, 1);
+
+  drawText(ctx, "CREDITS & COPYRIGHT", 160, 33, CREAM, "center");
+  drawLine(ctx, "rgb(82, 92, 112)", 46, 44, 274, 44);
+
+  drawText(ctx, "THE LOST MANUSCRIPT", 160, 50, "rgb(255, 234, 174)", "center");
+  drawText(ctx, "CODE & PIXEL ART: ORIGINAL TEAM WORK", 160, 62, "rgb(175, 198, 188)", "center");
+
+  drawText(ctx, "MUSIC ATTRIBUTION (NEWGROUNDS)", 160, 79, CREAM, "center");
+  drawText(ctx, '"PORTAL TO THE OTHER SIDE"', 160, 91, "rgb(255, 234, 174)", "center");
+  drawText(ctx, "BY NANDINANUBIS FEAT. HATSUNE MIKU", 160, 102, "rgb(175, 198, 188)", "center");
+  drawText(ctx, "SOURCE: NEWGROUNDS.COM AUDIO PORTAL", 160, 115, "rgb(156, 176, 182)", "center");
+  drawText(ctx, "USED WITH CREDIT - NO AI-GENERATED MUSIC", 160, 127, "rgb(156, 176, 182)", "center");
+
+  return "THANK YOU FOR PLAYING!  (ENTER: CONTINUE)";
+}
+
 export function drawStoryOverlay(ctx, scene, elapsed) {
   const length = SCENE_LENGTHS[scene];
   const progress = elapsed / length;
@@ -562,6 +590,8 @@ export function drawStoryOverlay(ctx, scene, elapsed) {
     text = drawLeverRise(ctx, elapsed);
   } else if (scene === "ending") {
     text = drawEnding(ctx, elapsed);
+  } else if (scene === "credits") {
+    text = drawCredits(ctx, elapsed);
   } else if (scene === "intro") {
     text = drawIntro(ctx, elapsed);
   } else {
@@ -578,7 +608,7 @@ export function drawStoryOverlay(ctx, scene, elapsed) {
     }[scene];
   }
 
-  if (scene === "intro" || scene === "ending" || scene === "lever_rise") {
+  if (scene === "intro" || scene === "ending" || scene === "lever_rise" || scene === "credits") {
     let fade = 0;
     if (elapsed < 18) fade = 1 - elapsed / 18;
     else if (elapsed > length - 18) fade = (elapsed - (length - 18)) / 18;
